@@ -1,0 +1,17 @@
+# OpenCV 4.x upstream PR ARM64 accuracy tests.
+# Source: opencv/ci-gha-workflow .github/workflows/OCV-PR-4.x-ARM64.yaml
+# Format: module|gtest filter (empty means no explicit filter)
+calib3d|
+core|
+dnn|
+features2d|
+flann|
+highgui|
+imgcodecs|
+imgproc|
+ml|
+objdetect|
+photo|
+stitching|
+video|
+videoio|

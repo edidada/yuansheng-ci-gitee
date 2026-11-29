@@ -1,0 +1,32 @@
+# FFmpeg fixed-work media cases.
+#
+# Format: <case>|<kind>|<input>|<count>|<extra ffmpeg args>
+#   kind=sample  input is a FATE suite path; the case decodes <count> video frames
+#   kind=audio   input is a FATE suite path; the case decodes <count> audio frames
+#   kind=raw     input is the locally generated rawvideo clip; <count> video frames
+#
+# The workload is the fixed frame count, never a time budget: every case runs the
+# same number of frames on RISC-V and on ARM, so perf stat duration_time is
+# directly comparable.  Inputs are upstream FATE suite bitstreams (the same media
+# the upstream FATE job decodes) looped with -stream_loop -1 until the frame count
+# is reached.  Extra args must not contain whitespace or shell metacharacters.
+
+# --- decoders (libavcodec DSP: RVV/NEON kernels for h264, hevc, vp8/vp9, aac) ---
+h264_decode_1080p|sample|h264/thezerotheorem-cut.mp4|900|
+h264_decode_cabac_conformance|sample|h264-conformance/CABA3_SVA_B.264|4000|
+hevc_decode_main|sample|hevc-conformance/AMP_A_Samsung_6.bit|1200|
+vp9_decode|sample|vp9-test-vectors/vp90-2-trac4359.webm|1200|
+vp8_decode|sample|vp8/sintel-signbias.ivf|1500|
+aac_decode_sbr_ps|audio|aac/al_sbr_cm_48_5.1.mp4|6000|
+
+# --- swscale (libswscale has RVV and NEON scalers) ---
+swscale_yuv420p_to_rgb24|raw|-|360|-pix_fmt rgb24
+swscale_bicubic_downscale|raw|-|360|-vf scale=640:360:flags=bicubic
+
+# --- filters (libavfilter kernels covered by upstream checkasm) ---
+filter_bwdif_deinterlace|raw|-|240|-vf bwdif=mode=send_frame:parity=tff
+filter_gblur|raw|-|180|-vf gblur=sigma=3
+
+# --- encoders (native, no external libraries: me_cmp/fdct/pixblockdsp paths) ---
+mpeg4_encode|raw|-|300|-c:v mpeg4 -q:v 4
+ffv1_encode|raw|-|180|-c:v ffv1 -level 3

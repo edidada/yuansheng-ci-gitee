@@ -1,0 +1,228 @@
+name: 7-opencv-perf-benchmark
+mode: simple
+workspace: /workspace/opencv
+repository:
+  url: https://github.com/opencv/opencv.git
+  branch: 4.x
+checkout:
+  submodules: false
+  resources:
+    - key: opencv-extra
+      type: git
+      source: https://github.com/opencv/opencv_extra.git
+      ref: 4.x
+      mirror_dir: opencv-extra.git
+      workspace_path: /workspace/opencv_extra
+      submodules: false
+runtime:
+  docker_images:
+    riscv64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-full-base-riscv64-20260813-145858
+    arm64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-full-base-arm64-20260813-153839
+  cpus: 64
+  memory: 64g
+  privileged: true
+  perf_enabled: true
+environment:
+  CC: gcc
+  CXX: g++
+  CFLAGS: "-O2 -g -fno-omit-frame-pointer"
+  ARCH_CFLAGS: ""
+  LDFLAGS: "-Wl,--build-id"
+  OPENCV_MAKE_JOBS: "16"
+build_options:
+  summary: OpenCV 4.x compile options and perf test benchmark settings. GCC 15 with O2 and full debug symbols is the default; RISC-V defaults to RVV and ARM defaults to native CPU tuning.
+  fields:
+    - key: common_cflags
+      label: CFLAGS
+      env: CFLAGS
+      default: "-O2 -g -fno-omit-frame-pointer"
+      description: Base C/C++ compiler flags used during OpenCV build.
+      options:
+        - label: O2 + debug
+          value: "-O2 -g -fno-omit-frame-pointer"
+          description: Default optimized build with symbols for profiling.
+        - label: O3 + debug
+          value: "-O3 -g -fno-omit-frame-pointer"
+          description: More aggressive optimization for comparison.
+        - label: O0 + debug
+          value: "-O0 -g -fno-omit-frame-pointer"
+          description: Full-symbol unoptimized build.
+    - key: common_ldflags
+      label: LDFLAGS
+      env: LDFLAGS
+      default: "-Wl,--build-id"
+      description: Linker flags used during OpenCV build.
+      options:
+        - label: Build ID
+          value: "-Wl,--build-id"
+          description: Keep build-id symbols for profiling.
+        - label: Default
+          value: ""
+          description: No extra linker flags.
+    - key: riscv64_cflags
+      label: RISC-V CFLAGS
+      env: ARCH_CFLAGS
+      default: "-march=rv64gcv -mabi=lp64d"
+      applies_to: ["riscv64"]
+      placeholder: "-march=rv64gcv -mabi=lp64d"
+      description: Extra RISC-V flags. RVV is the default performance path; scalar remains available as a fallback.
+      options:
+        - label: RVV
+          value: "-march=rv64gcv -mabi=lp64d"
+          description: Default vector-extension target.
+        - label: Scalar
+          value: "-march=rv64gc -mabi=lp64d"
+          description: Stable scalar fallback.
+        - label: No arch flags
+          value: ""
+          description: Do not pass extra RISC-V architecture flags.
+    - key: arm64_cflags
+      label: ARM CFLAGS
+      env: ARCH_CFLAGS
+      default: "-mcpu=native"
+      applies_to: ["arm64"]
+      placeholder: "-mcpu=native"
+      description: Extra ARM flags. AArch64 NEON is baseline; use -mcpu/-mtune for CPU tuning.
+      options:
+        - label: Native
+          value: "-mcpu=native"
+          description: Tune for the selected ARM host.
+        - label: No Native
+          value: "-march=armv8-a"
+          description: Generic AArch64 target.
+        - label: No arch flags
+          value: ""
+          description: Do not pass extra ARM architecture flags.
+    - key: opencv_make_jobs
+      label: OPENCV_MAKE_JOBS
+      env: OPENCV_MAKE_JOBS
+      default: "16"
+      description: Parallelism passed to cmake --build.
+      options:
+        - label: 16 jobs
+          value: "16"
+          description: Safe default for 64g containers with debug symbols.
+        - label: 32 jobs
+          value: "32"
+          description: Aggressive — peak memory may approach 64g with -g.
+        - label: 4 jobs
+          value: "4"
+          description: Conservative — guaranteed stable even on constrained hosts.
+        - label: 2 jobs
+          value: "2"
+          description: Minimal parallelism for debugging build issues.
+aux_files:
+  - 7-opencv/scripts/build_opencv.sh
+  - 7-opencv/scripts/profile_opencv_perf.sh
+  - 7-opencv/scripts/opencv_perf_tocsv.py
+  - 7-opencv/opencv_perf_cases.txt
+  - 7-opencv/opencv_perf_dev_cases.txt
+  - 1-openssl/scripts/count_perf_record.py
+  - common/scripts/perf_stat_txt.py
+  - common/scripts/perf_record_common.sh
+profiling:
+  enabled: true
+  case_timeout_seconds: 900
+  test_list_command: cat opencv_perf_cases.txt
+  dev:
+    supported: true
+    enabled: false
+    test_list_command: cat opencv_perf_dev_cases.txt
+  stat:
+    enabled: true
+    repetitions: 1
+  record:
+    enabled: true
+    event: cpu-clock
+    freq: 99
+    call_graph: fp
+    keep_raw: true
+steps:
+  install_deps:
+    timeout_seconds: 600
+    idle_timeout_seconds: 120
+    commands:
+      - |
+        missing=""
+        for tool in cmake make git python3 bc perf; do
+          command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+        done
+        if [ -n "$missing" ]; then
+          echo "Missing tools:$missing, installing via Huawei mirror..."
+          ARCH=$(uname -m)
+          case "$ARCH" in riscv64) RP="riscv64/rva20/riscv64";; aarch64) RP="aarch64";; x86_64) RP="x86_64";; esac
+          HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+          timeout -k 60s 600 dnf install -y --nogpgcheck \
+              --repofrompath=hw-os,"$HW/OS/$RP" --repofrompath=hw-everything,"$HW/everything/$RP" --repofrompath=hw-update,"$HW/update/$RP" \
+              --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update \
+              --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+              $missing
+        else
+          echo "All build tools already present (base image), skipping dnf"
+        fi
+      - |
+        missing_libs=""
+        for lib in libjpeg-turbo libjpeg-turbo-devel libpng-devel libtiff-devel libwebp-devel libomp-devel openblas-devel; do
+          rpm -q "$lib" >/dev/null 2>&1 || missing_libs="$missing_libs $lib"
+        done
+        if [ -n "$missing_libs" ]; then
+          echo "Missing libraries:$missing_libs, installing via Huawei mirror..."
+          ARCH=$(uname -m)
+          case "$ARCH" in riscv64) RP="riscv64/rva20/riscv64";; aarch64) RP="aarch64";; x86_64) RP="x86_64";; esac
+          HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+          timeout -k 60s 600 dnf install -y --nogpgcheck \
+              --repofrompath=hw-os,"$HW/OS/$RP" --repofrompath=hw-everything,"$HW/everything/$RP" --repofrompath=hw-update,"$HW/update/$RP" \
+              --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update \
+              --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+              $missing_libs
+        else
+          echo "All libraries already present (base image), skipping dnf"
+        fi
+        command -v ldconfig >/dev/null 2>&1 || { echo "ERROR: ldconfig missing"; exit 1; }
+        ldconfig
+        if ! ldconfig -p 2>/dev/null | grep 'libjpeg\.so\.62' >/dev/null; then
+          echo "libjpeg.so.62 is absent despite the RPM state; reinstalling libjpeg-turbo via Huawei mirror..."
+          ARCH=$(uname -m)
+          case "$ARCH" in riscv64) RP="riscv64/rva20/riscv64";; aarch64) RP="aarch64";; x86_64) RP="x86_64";; esac
+          HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+          timeout -k 60s 600 dnf reinstall -y --nogpgcheck \
+              --repofrompath=hw-os,"$HW/OS/$RP" --repofrompath=hw-everything,"$HW/everything/$RP" --repofrompath=hw-update,"$HW/update/$RP" \
+              --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update \
+              --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+              libjpeg-turbo
+          ldconfig
+        fi
+        if ! ldconfig -p 2>/dev/null | grep 'libjpeg\.so\.62' >/dev/null; then
+          echo "ERROR: libjpeg.so.62 is unavailable after installing libjpeg-turbo"
+          rpm -ql libjpeg-turbo 2>/dev/null | grep 'libjpeg\.so' || true
+          exit 1
+        fi
+      - 'echo "System tools:"; gcc --version | head -1; g++ --version | head -1; cmake --version | head -1; perf --version 2>/dev/null | head -1 || true; python3 --version'
+      - 'command -v cmake >/dev/null 2>&1 || { echo "ERROR: cmake missing"; exit 1; }'
+      - 'command -v make >/dev/null 2>&1 || { echo "ERROR: make missing"; exit 1; }'
+      - 'command -v git >/dev/null 2>&1 || { echo "ERROR: git missing"; exit 1; }'
+  build:
+    script: build_opencv.sh
+    workdir: /workspace
+    timeout_seconds: 14400
+    idle_timeout_seconds: 3600
+  test:
+    test_kind: performance
+    script: profile_opencv_perf.sh
+    workdir: /workspace
+    timeout_seconds: 28800
+    idle_timeout_seconds: 1200
+artifacts:
+  paths:
+    - "*_results.csv"
+    - "perf_record_summary.csv"
+    - "perf_record_no_children.txt"
+    - "perf_record_raw.tar.gz"
+    - "perf_record/*/metadata.txt"
+    - "perf_record/*/perf_report.txt"
+    - "perf_record/*/perf_report_no_children.txt"
+    - "perf_record/*/test_output.txt"
+    - "perf_stat_txt/*/*"
+    - "opencv_outputs/*.log"
+    - "test_list.txt"
+    - "*.log"

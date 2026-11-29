@@ -1,0 +1,3 @@
+# Fixed upstream CPU serial smoke nodes.
+tests/python/unittest/test_contrib_optimizer.py::test_adamw
+tests/python/unittest/test_contrib_optimizer.py::test_adabelief

@@ -1,0 +1,75 @@
+name: 11-mxnet-functional
+label: MXNet upstream CPU functional tests
+description: Upstream-CI-derived CPU pytest shards on native RISC-V64 and ARM64, without QEMU or VLEN matrices.
+script: run_mxnet_functional_tests.sh
+workdir: /workspace/source
+timeout_seconds: 43500
+idle_timeout_seconds: 900
+requires_submodules: true
+default_case: upstream-cpu-all
+environment:
+  MXNET_FUNCTIONAL_CASE: upstream-cpu-all
+  MXNET_PYTEST_WORKERS: "16"
+  MXNET_OMP_NUM_THREADS: auto
+  MXNET_FUNCTIONAL_TIMEOUT: "14400"
+  MXNET_COMPAT_SITE_DIR: /workspace
+cases:
+  - key: upstream-cpu-smoke
+    label: Upstream CPU smoke
+    description: Fixed representative nodes split by the official CPU CI shard semantics.
+    environment: {MXNET_FUNCTIONAL_CASE: upstream-cpu-smoke}
+  - key: upstream-cpu-non-operator
+    label: Upstream CPU non-operator shard
+    description: Official non-serial, non-operator CPU pytest shard.
+    environment: {MXNET_FUNCTIONAL_CASE: upstream-cpu-non-operator}
+  - key: upstream-cpu-operator
+    label: Upstream CPU operator shard
+    description: Official non-serial operator shard with NaiveEngine.
+    environment: {MXNET_FUNCTIONAL_CASE: upstream-cpu-operator}
+  - key: upstream-cpu-serial
+    label: Upstream CPU serial shard
+    description: Official serial-marked CPU pytest shard.
+    environment: {MXNET_FUNCTIONAL_CASE: upstream-cpu-serial}
+  - key: upstream-cpu-all
+    label: All upstream CPU shards
+    description: Non-operator, operator, and serial official CPU CI shards in order.
+    environment: {MXNET_FUNCTIONAL_CASE: upstream-cpu-all}
+aux_files:
+  - functional-recipes/11-mxnet-functional/scripts/run_mxnet_functional_tests.sh
+  - functional-recipes/11-mxnet-functional/scripts/mxnet_functional_report.py
+  - functional-recipes/11-mxnet-functional/scripts/mxnet_functional_compat.py
+  - functional-recipes/11-mxnet-functional/mxnet_run15_compat_rules.json
+  - 11-mxnet/scripts/sitecustomize.py
+  - functional-recipes/11-mxnet-functional/mxnet_smoke_non_operator_nodes.txt
+  - functional-recipes/11-mxnet-functional/mxnet_smoke_operator_nodes.txt
+  - functional-recipes/11-mxnet-functional/mxnet_smoke_serial_nodes.txt
+setup_commands:
+  - |
+    ARCH=$(uname -m)
+    case "$ARCH" in
+      riscv64) RP="riscv64/rva20/riscv64" ;;
+      aarch64) RP="aarch64" ;;
+      *) echo "ERROR: native riscv64 or aarch64 required, got $ARCH"; exit 1 ;;
+    esac
+    command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 is required"; exit 1; }
+    command -v pytest >/dev/null 2>&1 || { echo "ERROR: pytest is required"; exit 1; }
+    if ! python3 -c 'import pytest_env, pytest_timeout, xdist' >/dev/null 2>&1; then
+      HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+      timeout -k 60s 600 dnf install -y --nogpgcheck \
+        --repofrompath=hw-os,"$HW/OS/$RP" --repofrompath=hw-everything,"$HW/everything/$RP" --repofrompath=hw-update,"$HW/update/$RP" --repofrompath=hw-epol,"$HW/EPOL/main/$RP" \
+        --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update --enablerepo=hw-epol \
+        --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+        python3-pytest-xdist python3-pytest-env python3-pytest-timeout
+    fi
+    python3 -c 'import pytest_env, pytest_timeout, xdist' >/dev/null 2>&1 || { echo "ERROR: pytest-env, pytest-timeout, and pytest-xdist are required by the upstream CPU shards"; exit 1; }
+    pytest -n 1 --version >/dev/null 2>&1 || { echo "ERROR: pytest-xdist is required by the upstream CPU shards"; exit 1; }
+artifacts:
+  paths:
+    - mxnet-functional-test.json
+    - mxnet-functional-test.md
+    - mxnet-functional-test.xlsx
+    - mxnet-functional-*.xml
+    - mxnet-functional-*.log
+    - mxnet-functional-config.txt
+    - mxnet-functional-progress.txt
+    - mxnet-functional-compatibility-*.json

@@ -1,0 +1,14 @@
+# kind|logical case|exact upstream selector
+cpp|common_random|*Common*.*:*Random*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|blob|*Blob*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|convolution|*ConvolutionLayerTest*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|blas|*MathFunctionsTest*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|net_solver|*NetTest*.*:*SolverTest*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|database|*DBTest*.*:*DataLayerTest*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|hdf5|*HDF5*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+cpp|timer_benchmark|*TimerTest*.*:*BenchmarkTest*.*-*GPU*:*CUDA*:*CuDNN*:*OpenCV*
+python|blob_datum|caffe.test.test_io
+python|netspec|caffe.test.test_net_spec
+python|net|caffe.test.test_net
+python|solver|caffe.test.test_solver
+python|python_layer|caffe.test.test_python_layer

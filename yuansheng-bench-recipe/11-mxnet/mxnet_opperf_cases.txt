@@ -1,0 +1,11 @@
+# Fixed bounded OpPerf inputs for the representative quick mode.
+unary-exp
+elementwise-add
+broadcast-add
+reduction-sum
+gemm-dot
+activation-relu
+pooling2d
+convolution2d
+fully-connected
+softmax-cross-entropy

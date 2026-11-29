@@ -1,0 +1,4 @@
+elf:
+  paths:
+    # Installed main command; the media cases run exactly this binary.
+    - /workspace/install/bin/ffmpeg

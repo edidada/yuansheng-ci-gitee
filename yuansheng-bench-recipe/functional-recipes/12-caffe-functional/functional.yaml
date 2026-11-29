@@ -1,0 +1,62 @@
+name: Caffe Functional Test
+module: 12-caffe-functional
+script: run_caffe_functional_tests.sh
+workdir: /workspace/build
+timeout_seconds: 21600
+idle_timeout_seconds: 3600
+default_case: upstream-all
+environment:
+  CAFFE_FUNCTIONAL_SELECTOR: upstream-all
+  CAFFE_FUNCTIONAL_CASE_LIST: caffe_functional_cases.txt
+  CAFFE_FUNCTIONAL_CASE_TIMEOUT: "3600"
+  CAFFE_FUNCTIONAL_FULL_TIMEOUT: "21600"
+  CAFFE_MAKE_JOBS: "8"
+aux_files:
+  - functional-recipes/12-caffe-functional/scripts/run_caffe_functional_tests.sh
+  - functional-recipes/12-caffe-functional/scripts/caffe_functional_report.py
+  - functional-recipes/12-caffe-functional/caffe_functional_cases.txt
+setup_commands:
+  - |
+    ARCH=$(uname -m)
+    case "$ARCH" in
+      riscv64|aarch64) ;;
+      *) echo "ERROR: native riscv64 or aarch64 required, got $ARCH" >&2; exit 1 ;;
+    esac
+  - 'test -x /workspace/build/tools/caffe || { echo "ERROR: shared Caffe build missing"; exit 1; }'
+  - 'test -x /workspace/build/test/test.testbin || { echo "ERROR: shared Caffe test binary missing"; exit 1; }'
+cases:
+  - key: representative
+    label: Representative upstream CPU tests
+    description: Run fixed upstream-owned C++ GoogleTest families and Python unittest modules, continuing to collect all required case results.
+    environment:
+      CAFFE_FUNCTIONAL_SELECTOR: representative
+      CAFFE_FUNCTIONAL_CASE_TIMEOUT: "3600"
+  - key: runtest-full
+    label: Complete upstream C++ suite
+    description: Run the complete make runtest target used by upstream CPU CI.
+    environment:
+      CAFFE_FUNCTIONAL_SELECTOR: runtest-full
+      CAFFE_FUNCTIONAL_FULL_TIMEOUT: "21600"
+  - key: pytest-full
+    label: Complete upstream Python suite
+    description: Run the complete make pytest target used by upstream CPU CI.
+    environment:
+      CAFFE_FUNCTIONAL_SELECTOR: pytest-full
+      CAFFE_FUNCTIONAL_FULL_TIMEOUT: "21600"
+  - key: upstream-all
+    label: Ordered upstream CPU CI suites
+    description: Run ordered upstream CPU CI via runtest-full followed by pytest-full, stopping before Python if the C++ aggregate fails.
+    environment:
+      CAFFE_FUNCTIONAL_SELECTOR: upstream-all
+      CAFFE_FUNCTIONAL_FULL_TIMEOUT: "21600"
+artifacts:
+  paths:
+    - "caffe-functional-test.json"
+    - "caffe-functional-test.md"
+    - "caffe-functional-test.csv"
+    - "caffe-functional-test.xlsx"
+    - "caffe-functional-raw.jsonl"
+    - "caffe-functional-metadata.json"
+    - "caffe-functional-*.log"
+    - "caffe-functional-selected-*.txt"
+    - "progress.txt"

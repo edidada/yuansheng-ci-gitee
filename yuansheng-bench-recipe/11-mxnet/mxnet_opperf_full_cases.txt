@@ -1,0 +1,24 @@
+# Official OpPerf category order used by the default performance run.
+category-unary
+category-binary-broadcast
+category-binary-elementwise
+category-binary-misc
+category-gemm
+category-random
+category-reduction
+category-sorting-searching
+category-indexing
+category-rearrange
+category-shape
+category-expanding
+category-rounding
+category-join-split
+category-nn-basic
+category-activation
+category-pooling
+category-convolution
+category-optimizer
+category-transpose-convolution
+category-loss
+category-misc
+category-linalg

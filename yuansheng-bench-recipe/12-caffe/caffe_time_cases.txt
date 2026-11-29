@@ -1,0 +1,4 @@
+conv|examples/net_surgery/conv.prototxt|3
+lenet|examples/mnist/lenet.prototxt|3
+bvlc_alexnet|models/bvlc_alexnet/deploy.prototxt|3
+bvlc_googlenet|models/bvlc_googlenet/deploy.prototxt|3

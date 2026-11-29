@@ -1,0 +1,277 @@
+name: 12-caffe-benchmark
+mode: simple
+workspace: /workspace/caffe
+repository:
+  url: https://github.com/BVLC/caffe.git
+  branch: master
+checkout:
+  submodules: false
+runtime:
+  docker_images:
+    riscv64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-light-base-riscv64
+    arm64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-light-base-arm64
+  cpus: 64
+  memory: 64g
+  privileged: true
+  perf_enabled: true
+environment:
+  CC: gcc-15
+  CXX: g++-15
+  CFLAGS: "-O2 -g -fno-omit-frame-pointer"
+  ARCH_CFLAGS: ""
+  LDFLAGS: "-Wl,--build-id"
+  CAFFE_BUILD_TYPE: Release
+  CAFFE_MAKE_JOBS: "8"
+  CAFFE_WORKLOAD_PROFILE: upstream
+  PERF_RECORD_ARCHIVE_RAW: "0"
+  PERF_SCRIPT_ENABLED: "0"
+build_options:
+  summary: Build BVLC/Caffe once with CMake for native RV64/ARM64 CPU execution, then profile four upstream repository models by default for three iterations each, with an optional Extended 49-model workload (non-upstream CI).
+  fields:
+    - key: common_cflags
+      label: C/C++ flags
+      env: CFLAGS
+      default: "-O2 -g -fno-omit-frame-pointer"
+      description: Optimization and profiling flags applied to both C and C++ compilation.
+      options:
+        - label: O2 + debug
+          value: "-O2 -g -fno-omit-frame-pointer"
+          description: Default optimized build with symbols and frame pointers.
+        - label: O3 + debug
+          value: "-O3 -g -fno-omit-frame-pointer"
+          description: More aggressive optimization for controlled comparison.
+        - label: O0 + debug
+          value: "-O0 -g -fno-omit-frame-pointer"
+          description: Unoptimized diagnostic build.
+    - key: common_ldflags
+      label: Linker flags
+      env: LDFLAGS
+      default: "-Wl,--build-id"
+      description: Preserve ELF build IDs for perf symbol correlation.
+      options:
+        - label: Build ID
+          value: "-Wl,--build-id"
+          description: Emit GNU build IDs.
+        - label: Default linker behavior
+          value: ""
+          description: Do not add recipe-owned linker flags.
+    - key: riscv64_cflags
+      label: RISC-V architecture flags
+      env: ARCH_CFLAGS
+      default: "-march=rv64gcv -mabi=lp64d"
+      applies_to: ["riscv64"]
+      placeholder: "-march=rv64gcv -mabi=lp64d"
+      description: Native RISC-V ISA flags; the vector and scalar forms never force a vector length.
+      options:
+        - label: RVV
+          value: "-march=rv64gcv -mabi=lp64d"
+          description: Default vector-capable target.
+        - label: Scalar
+          value: "-march=rv64gc -mabi=lp64d"
+          description: Scalar comparison target.
+        - label: Compiler default
+          value: ""
+          description: Do not add explicit architecture flags.
+    - key: caffe_make_jobs
+      label: CMake build jobs
+      env: CAFFE_MAKE_JOBS
+      default: "8"
+      description: Parallel jobs used by the single CMake build.
+      options:
+        - label: 8 jobs
+          value: "8"
+          description: Default for SG2044 acceptance.
+        - label: 4 jobs
+          value: "4"
+          description: Conservative memory usage.
+        - label: 16 jobs
+          value: "16"
+          description: Faster build on a sufficiently provisioned container.
+    - key: caffe_workload_profile
+      label: Performance workload
+      env: CAFFE_WORKLOAD_PROFILE
+      default: upstream
+      description: Select the four upstream models or the optional non-upstream 49-model extension.
+      options:
+        - label: Upstream models (default)
+          value: upstream
+          description: Four repository-contained BVLC/Caffe models.
+        - label: Extended 49-model workload (non-upstream CI)
+          value: extended-49
+          description: The exact three-iteration model set accepted in Run #13; may take hours.
+aux_files:
+  - 12-caffe/scripts/build_caffe.sh
+  - 12-caffe/scripts/profile_caffe_time.sh
+  - 12-caffe/scripts/caffe_checkpoint_common.sh
+  - 12-caffe/scripts/migrate_caffe_run13_checkpoints.sh
+  - 12-caffe/scripts/caffe_time_tocsv.py
+  - 12-caffe/scripts/select_caffe_time_cases.sh
+  - 12-caffe/scripts/stage_caffe_models.sh
+  - 12-caffe/scripts/stage_caffe_openblas.sh
+  - 12-caffe/scripts/synthesize_perf_report.py
+  - 12-caffe/caffe_time_cases.txt
+  - 12-caffe/caffe_time_dev_cases.txt
+  - 12-caffe/caffe_time_extended_cases.txt
+  - 12-caffe/caffe_time_extended_models.sha256.txt
+  - 12-caffe/models/00-finetune_flickr_style.prototxt.txt
+  - 12-caffe/models/01-bvlc_googlenet.prototxt.txt
+  - 12-caffe/models/02-NIN-Imagenet.prototxt.txt
+  - 12-caffe/models/03-NIN-CIFAR10.prototxt.txt
+  - 12-caffe/models/04-VGG_CNN_S.prototxt.txt
+  - 12-caffe/models/05-VGG_CNN_M.prototxt.txt
+  - 12-caffe/models/06-VGG_CNN_M_2048.prototxt.txt
+  - 12-caffe/models/07-VGG_CNN_M_1024.prototxt.txt
+  - 12-caffe/models/08-VGG_CNN_M_128.prototxt.txt
+  - 12-caffe/models/09-VGG_CNN_F.prototxt.txt
+  - 12-caffe/models/10-VGG_ILSVRC_16.prototxt.txt
+  - 12-caffe/models/11-VGG_ILSVRC_19.prototxt.txt
+  - 12-caffe/models/12-places205CNN.prototxt.txt
+  - 12-caffe/models/13-places205CNN_FC7.prototxt.txt
+  - 12-caffe/models/14-hybridCNN.prototxt.txt
+  - 12-caffe/models/15-hybridCNN_FC7.prototxt.txt
+  - 12-caffe/models/17-ImageNet.prototxt.txt
+  - 12-caffe/models/18-Places.prototxt.txt
+  - 12-caffe/models/19-oxford102.prototxt.txt
+  - 12-caffe/models/20-GoogleNet_SOS.prototxt.txt
+  - 12-caffe/models/21-AlexNet_SalObjSub.prototxt.txt
+  - 12-caffe/models/22-VGG16_SalObjSub.prototxt.txt
+  - 12-caffe/models/23-Places_CNDS_model.prototxt.txt
+  - 12-caffe/models/24-deploy_age.prototxt.txt
+  - 12-caffe/models/25-deploy_gender.prototxt.txt
+  - 12-caffe/models/26-GoogLeNet_cars.prototxt.txt
+  - 12-caffe/models/27-VGG_ILSVRC_16_layers_fc_reduced.prototxt.txt
+  - 12-caffe/models/28-hed_pretrained_bsds.prototxt.txt
+  - 12-caffe/models/29-Emotion_Classification_CNN.prototxt.txt
+  - 12-caffe/models/30-vanillaCNN.prototxt.txt
+  - 12-caffe/models/31-Pascal_VOC.prototxt.txt
+  - 12-caffe/models/32-SqueezeNet.prototxt.txt
+  - 12-caffe/models/33-GoogleNet_cub.prototxt.txt
+  - 12-caffe/models/34-GoogleNet_birdsnap.prototxt.txt
+  - 12-caffe/models/35-GoogleNet_clef_flower.prototxt.txt
+  - 12-caffe/models/36-VGGdeploy.prototxt.txt
+  - 12-caffe/models/37-Googledeploy.prototxt.txt
+  - 12-caffe/models/38-1miohands-modelzoo-v2.prototxt.txt
+  - 12-caffe/models/39-InceptionBN-21K-for-Caffe.prototxt.txt
+  - 12-caffe/models/40-AlexNet_cvgj.prototxt.txt
+  - 12-caffe/models/41-VGG19_cvgj.prototxt.txt
+  - 12-caffe/models/42-ResNet10_cvgj.prototxt.txt
+  - 12-caffe/models/43-ResNet50_cvgj.prototxt.txt
+  - 12-caffe/models/44-3DMM_CNN.prototxt.txt
+  - 12-caffe/models/45-cascadedfcn_step1.prototxt.txt
+  - 12-caffe/models/46-cascadedfcn_step2.prototxt.txt
+  - 12-caffe/models/47-ALL_CNN_C_train_val.prototxt.txt
+  - 12-caffe/models/48-channel_pruning_VGG-16_3C4x.prototxt.txt
+  - 12-caffe/models/49-basic_16to66.prototxt.txt
+  - 12-caffe/patches/caffe-modern-riscv.patch.txt
+  - 1-openssl/scripts/count_perf_record.py
+  - common/scripts/perf_stat_txt.py
+  - common/scripts/perf_record_common.sh
+profiling:
+  enabled: true
+  case_timeout_seconds: 900
+  test_list_command: bash select_caffe_time_cases.sh
+  # Custom-case selection filters the generator's output by model label (the
+  # first '|' field), so each produced case directory name is identical to a
+  # full run. Catalog = the default upstream workload; the generator respects
+  # CAFFE_WORKLOAD_PROFILE, so custom selection is offered only for that default.
+  selection:
+    mode: line-filter
+    key_field: pipe1
+    catalog: caffe_time_cases.txt
+    workload_env: CAFFE_WORKLOAD_PROFILE
+    workload_default: upstream
+  dev:
+    supported: true
+    enabled: false
+    test_list_command: cat caffe_time_dev_cases.txt
+  stat:
+    enabled: true
+  record:
+    enabled: true
+    event: cpu-clock
+    freq: 99
+    call_graph: none
+    keep_raw: true
+steps:
+  install_deps:
+    timeout_seconds: 1200
+    idle_timeout_seconds: 300
+    commands:
+      - |
+        ARCH=$(uname -m)
+        case "$ARCH" in
+          riscv64) RP="riscv64/rva20/riscv64" ;;
+          aarch64) RP="aarch64" ;;
+          *) echo "ERROR: unsupported native architecture: $ARCH" >&2; exit 1 ;;
+        esac
+        HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+        packages="cmake make git patch perf binutils bc gcc gcc-c++ gflags-devel glog-devel boost-devel protobuf-devel protobuf-compiler openblas-devel lmdb-devel leveldb-devel snappy-devel hdf5-devel elfutils-debuginfod-client python3 python3-devel python3-pip python3-numpy python3-scipy python3-scikit-image python3-six python3-protobuf python3-pydot graphviz"
+        timeout -k 60s 1200 dnf install -y --nogpgcheck \
+          --repofrompath=hw-os,"$HW/OS/$RP" \
+          --repofrompath=hw-everything,"$HW/everything/$RP" \
+          --repofrompath=hw-update,"$HW/update/$RP" \
+          --repofrompath=hw-epol,"$HW/EPOL/main/$RP" \
+          --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update --enablerepo=hw-epol \
+          --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+          $packages
+      - |
+        command -v gcc-15 >/dev/null 2>&1 || { echo "ERROR: gcc-15 missing"; exit 1; }
+        command -v g++-15 >/dev/null 2>&1 || { echo "ERROR: g++-15 missing"; exit 1; }
+        command -v cmake >/dev/null 2>&1 || { echo "ERROR: cmake missing"; exit 1; }
+        command -v perf >/dev/null 2>&1 || { echo "ERROR: perf missing"; exit 1; }
+        readelf --version >/dev/null 2>&1 || { echo "ERROR: readelf cannot start; elfutils-debuginfod-client is required"; exit 1; }
+        objdump --version >/dev/null 2>&1 || { echo "ERROR: objdump cannot start; elfutils-debuginfod-client is required"; exit 1; }
+        annotate_runtime_lib_dir="/workspace/results/.annotate-runtime-lib"
+        objdump_ldd=$(ldd "$(command -v objdump)" 2>&1 || true)
+        libdebuginfod_path=$(printf '%s\n' "$objdump_ldd" | awk '$1 == "libdebuginfod.so.1" && $2 == "=>" {print $3; exit}')
+        if printf '%s\n' "$objdump_ldd" | grep -q 'libdebuginfod\.so\.1'; then
+          [ -n "$libdebuginfod_path" ] && [ -f "$libdebuginfod_path" ] || {
+            echo "ERROR: objdump requires libdebuginfod.so.1 but it could not be resolved"
+            exit 1
+          }
+          mkdir -p "$annotate_runtime_lib_dir"
+          cp -L "$libdebuginfod_path" "$annotate_runtime_lib_dir/libdebuginfod.so.1"
+          chmod 0755 "$annotate_runtime_lib_dir"
+          chmod 0644 "$annotate_runtime_lib_dir/libdebuginfod.so.1"
+          LD_LIBRARY_PATH="$annotate_runtime_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            objdump --version >/dev/null 2>&1 || {
+              echo "ERROR: staged libdebuginfod.so.1 does not make objdump runnable"
+              exit 1
+            }
+          echo "Staged libdebuginfod.so.1 for the one-shot annotate container."
+        fi
+        python3 - <<'PY'
+        import numpy, scipy, skimage, pydot
+        print("Python dependency import check passed")
+        PY
+  build:
+    commands:
+      - bash stage_caffe_models.sh
+      - bash build_caffe.sh
+      - bash stage_caffe_openblas.sh
+    workdir: /workspace
+    timeout_seconds: 21600
+    idle_timeout_seconds: 3600
+  test:
+    test_kind: performance
+    script: profile_caffe_time.sh
+    workdir: /workspace
+    timeout_seconds: 7200
+    idle_timeout_seconds: 1800
+artifacts:
+  paths:
+    - "caffe_results.csv"
+    - "perf_record_summary.csv"
+    - "perf_record_no_children.txt"
+    - "perf_record/*/metadata.txt"
+    - "perf_record/*/perf.data"
+    - "perf_record/*/perf_report.txt"
+    - "perf_record/*/perf_report_no_children.txt"
+    - "perf_record/*/test_output.txt"
+    - "perf_stat_txt/*/*"
+    - "caffe_outputs/*.log"
+    - "test_list.txt"
+    - "progress.txt"
+    - "caffe-time-*.log"
+    - "caffe-openblas-runtime.txt"
+    - ".annotate-runtime-lib/*"

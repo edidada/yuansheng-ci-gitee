@@ -1,0 +1,8 @@
+# Common native accuracy baseline for RISC-V64 and ARM64.
+# Both architectures use the same modules and gtest filters.
+# Keep the existing RISC-V imgproc exclusion on both sides for this baseline.
+# Headless builds do not run highgui.
+# Format: module|gtest filter (empty means no explicit filter)
+core|*
+imgproc|*:-Imgproc_Hist_Compare.accuracy
+dnn|*

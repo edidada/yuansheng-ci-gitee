@@ -1,0 +1,3 @@
+# Short checkasm list for dev mode: one video codec module and one swscale module.
+checkasm_h264dsp|checkasm|h264dsp|1000|
+checkasm_sw_scale|checkasm|sw_scale|1000|

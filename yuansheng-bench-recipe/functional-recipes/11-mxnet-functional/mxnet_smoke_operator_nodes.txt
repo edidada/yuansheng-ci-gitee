@@ -1,0 +1,9 @@
+# Fixed upstream CPU operator smoke nodes.
+tests/python/unittest/test_operator.py::test_fully_connected
+tests/python/unittest/test_operator.py::test_convolution_grouping
+tests/python/unittest/test_operator.py::test_broadcast
+tests/python/unittest/test_operator.py::test_dot
+tests/python/unittest/test_operator.py::test_batch_dot
+tests/python/unittest/test_operator.py::test_new_softmax
+tests/python/unittest/test_operator.py::test_activation
+tests/python/unittest/test_operator.py::test_softmax_cross_entropy

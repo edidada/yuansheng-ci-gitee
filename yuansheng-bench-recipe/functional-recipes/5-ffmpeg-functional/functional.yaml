@@ -1,0 +1,82 @@
+name: FFmpeg FATE Functional Test
+module: 5-ffmpeg-functional
+script: run_ffmpeg_fate.sh
+# Must be a directory that already exists when the functional stage starts:
+# the platform launches the stage with "docker exec -w <workdir>", and unlike
+# "docker run -w", docker exec does NOT create a missing directory — it fails
+# before the stage's own "mkdir -p" can run.  /workspace/build is created by
+# install_deps.  The out-of-tree FATE build lives in FFMPEG_FATE_BUILD_DIR,
+# which run_ffmpeg_fate.sh creates itself.
+workdir: /workspace/build
+timeout_seconds: 28800
+idle_timeout_seconds: 1800
+default_case: upstream-fate
+environment:
+  # Mirrors the "run_fate" job of upstream .forgejo/workflows/test.yml:
+  #   ./configure --enable-gpl --enable-nonfree --enable-memory-poisoning --assert-level=2
+  #   make -j$(nproc)
+  #   make fate-rsync SAMPLES=$PWD/fate-suite
+  #   make fate fate-build SAMPLES=$PWD/fate-suite -j$(nproc)
+  # This platform replaces make fate-rsync with the host Checkout stage's
+  # shared, incrementally updated mirror.
+  # The upstream 32-bit/shared matrix entries and the QEMU cross jobs
+  # (run_fate_full, including --target-exec=qemu-riscv64) are dropped: this
+  # platform runs the native static 64-bit configuration on real RISC-V and ARM
+  # hardware, which is the same shape as upstream's native linux-aarch64 entry.
+  FFMPEG_FATE_CONFIGURE: "--enable-gpl --enable-nonfree --enable-memory-poisoning --assert-level=2 --disable-doc"
+  FFMPEG_FATE_TARGETS: "fate fate-build"
+  FFMPEG_FATE_BUILD_JOBS: "16"
+  FFMPEG_FATE_JOBS: "16"
+  FFMPEG_FATE_SAMPLES_DIR: /workspace/fate-suite
+  FFMPEG_FATE_USE_SAMPLES: "1"
+  FFMPEG_FATE_TIMEOUT: "18000"
+  FFMPEG_FATE_KEEP_GOING: "1"
+checkout_resources:
+  - key: ffmpeg-fate-suite
+    type: rsync
+    source: rsync://fate-suite.ffmpeg.org/fate-suite/
+    mirror_dir: fate-suite
+    workspace_path: /workspace/fate-suite
+    enabled_cases:
+      - upstream-fate
+    proxy_env: RSYNC_PROXY
+    proxy_required: true
+    min_files: 1000
+    retry_count: 3
+    io_timeout_seconds: 60
+    lock_timeout_seconds: 7200
+    timeout_seconds: 21600
+aux_files:
+  - functional-recipes/5-ffmpeg-functional/scripts/run_ffmpeg_fate.sh
+  - functional-recipes/5-ffmpeg-functional/scripts/ffmpeg_fate_report.py
+setup_commands:
+  - command -v gcc && command -v make && command -v python3 && command -v perl && command -v diff
+cases:
+  - key: upstream-fate
+    label: Upstream FATE (full, with samples)
+    description: >-
+      Incrementally update the host's shared fate-suite mirror during Checkout, expose it read-only
+      at /workspace/fate-suite, then run the full upstream make fate fate-build suite against it.
+    environment:
+      FFMPEG_FATE_TARGETS: "fate fate-build"
+      FFMPEG_FATE_USE_SAMPLES: "1"
+  - key: upstream-fate-no-samples
+    label: Upstream FATE (sample-free subset)
+    description: Same build, but runs the FATE subset upstream executes when SAMPLES is unset; skips the multi-GB fate-suite sync.
+    environment:
+      FFMPEG_FATE_TARGETS: "fate fate-build"
+      FFMPEG_FATE_USE_SAMPLES: "0"
+  - key: upstream-fate-checkasm
+    label: Upstream checkasm correctness only
+    description: Runs only make fate-checkasm, the upstream assembly/SIMD correctness suite; the fastest signal for RVV and NEON kernel changes.
+    environment:
+      FFMPEG_FATE_TARGETS: "fate-checkasm"
+      FFMPEG_FATE_USE_SAMPLES: "0"
+artifacts:
+  paths:
+    - "ffmpeg-functional-test.*"
+    - "ffmpeg-fate-*.log"
+    - "ffmpeg-fate-progress.txt"
+    - "ffmpeg-fate-config.txt"
+    - "ffmpeg-fate-failures.txt"
+    - "ffmpeg-fate-test-list.txt"

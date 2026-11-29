@@ -1,0 +1,297 @@
+name: 11-mxnet-opperf-benchmark
+mode: simple
+workspace: /workspace/mxnet
+repository:
+  url: https://github.com/apache/mxnet.git
+  branch: master
+checkout:
+  submodules: true
+runtime:
+  docker_images:
+    riscv64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-light-base-riscv64
+    arm64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-full-base-arm64-20260813-153839
+  cpus: 64
+  memory: 64g
+  privileged: true
+  perf_enabled: true
+environment:
+  CC: gcc-15
+  CXX: g++-15
+  CFLAGS: "-O2 -g -fno-omit-frame-pointer"
+  ARCH_CFLAGS: ""
+  LDFLAGS: "-Wl,--build-id"
+  MXNET_BUILD_TYPE: Release
+  MXNET_MAKE_JOBS: "32"
+  MXNET_CLEAN_BUILD: "1"
+  MXNET_COMPAT_SITE_DIR: /workspace
+  MXNET_OPPERF_WARMUP: "25"
+  MXNET_OPPERF_RUNS: "100"
+  MXNET_OPPERF_DTYPE: float32
+  MXNET_NUM_THREADS: "4"
+  PERF_RECORD_ARCHIVE_RAW: "0"
+  PERF_SCRIPT_ENABLED: "0"
+  PERF_RECORD_REQUIRED: "1"
+build_options:
+  summary: Native RISC-V64/ARM64 MXNet CPU/OpenBLAS no-TVM build and full official OpPerf coverage by default.
+  fields:
+    - key: common_cflags
+      label: CFLAGS
+      env: CFLAGS
+      default: "-O2 -g -fno-omit-frame-pointer"
+      description: Base profile-friendly C/C++ flags.
+      options:
+        - {label: O2 + debug, value: "-O2 -g -fno-omit-frame-pointer"}
+        - {label: O3 + debug, value: "-O3 -g -fno-omit-frame-pointer"}
+        - {label: O0 + debug, value: "-O0 -g -fno-omit-frame-pointer"}
+    - key: common_ldflags
+      label: LDFLAGS
+      env: LDFLAGS
+      default: "-Wl,--build-id"
+      description: Linker flags for perf symbol correlation.
+      options:
+        - {label: Build ID, value: "-Wl,--build-id"}
+        - {label: Default, value: ""}
+    - key: riscv64_cflags
+      label: RISC-V CFLAGS
+      env: ARCH_CFLAGS
+      default: "-march=rv64gcv -mabi=lp64d"
+      applies_to: [riscv64]
+      description: Compiler ISA flags; these do not imply an MXNet-specific RVV dispatcher.
+      options:
+        - {label: RVV, value: "-march=rv64gcv -mabi=lp64d"}
+        - {label: Scalar, value: "-march=rv64gc -mabi=lp64d"}
+        - {label: No arch flags, value: ""}
+    - key: arm64_cflags
+      label: ARM CFLAGS
+      env: ARCH_CFLAGS
+      default: "-mcpu=native"
+      applies_to: [arm64]
+      description: Native AArch64 CPU tuning; MXNet's upstream ARM CPU path is used without QEMU or emulated CPU settings.
+      options:
+        - {label: Native, value: "-mcpu=native"}
+        - {label: Generic ARMv8, value: "-march=armv8-a"}
+        - {label: No arch flags, value: ""}
+    - key: mxnet_make_jobs
+      label: MXNet build jobs
+      env: MXNET_MAKE_JOBS
+      default: "32"
+      description: Ninja build parallelism sized conservatively for a 64-core host.
+      options:
+        - {label: 4 jobs, value: "4"}
+        - {label: 8 jobs, value: "8"}
+        - {label: 16 jobs, value: "16"}
+        - {label: 32 jobs, value: "32"}
+    - key: mxnet_warmup
+      label: OpPerf warmups
+      env: MXNET_OPPERF_WARMUP
+      default: "25"
+      description: Fixed OpPerf warmup count.
+      options:
+        - {label: 10 warmups, value: "10"}
+        - {label: 25 warmups, value: "25"}
+        - {label: 50 warmups, value: "50"}
+    - key: mxnet_runs
+      label: OpPerf runs
+      env: MXNET_OPPERF_RUNS
+      default: "100"
+      description: Fixed measured run count.
+      options:
+        - {label: 25 runs, value: "25"}
+        - {label: 50 runs, value: "50"}
+        - {label: 100 runs, value: "100"}
+    - key: mxnet_dtype
+      label: OpPerf dtype
+      env: MXNET_OPPERF_DTYPE
+      default: float32
+      description: Numeric type used by OpPerf.
+      options:
+        - {label: float32, value: float32}
+        - {label: float64, value: float64}
+    - key: mxnet_threads
+      label: MXNet threads
+      env: MXNET_NUM_THREADS
+      default: "4"
+      description: OpenMP and OpenBLAS thread count.
+      options:
+        - {label: 1 thread, value: "1"}
+        - {label: 4 threads, value: "4"}
+        - {label: 8 threads, value: "8"}
+    - key: mxnet_case_selection
+      label: OpPerf case selection
+      env: PROFILE_TEST_LIST_COMMAND
+      default: cat mxnet_opperf_full_cases.txt
+      description: Official full category coverage by default, with a bounded representative quick mode.
+      options:
+        - {label: Full categories (default), value: cat mxnet_opperf_full_cases.txt}
+        - {label: Representative quick, value: cat mxnet_opperf_cases.txt}
+aux_files:
+  - 11-mxnet/scripts/build_mxnet.sh
+  - 11-mxnet/scripts/profile_mxnet_opperf.sh
+  - 11-mxnet/scripts/mxnet_opperf_runner.py
+  - 11-mxnet/scripts/mxnet_opperf_tocsv.py
+  - 11-mxnet/scripts/sitecustomize.py
+  - 11-mxnet/scripts/synthesize_perf_report.py
+  - 11-mxnet/scripts/archive_perf_dsos.py
+  - 11-mxnet/mxnet_opperf_cases.txt
+  - 11-mxnet/mxnet_opperf_dev_cases.txt
+  - 11-mxnet/mxnet_opperf_full_cases.txt
+  - 1-openssl/scripts/count_perf_record.py
+  - common/scripts/perf_stat_txt.py
+  - common/scripts/perf_record_common.sh
+profiling:
+  enabled: true
+  case_timeout_seconds: 7200
+  test_list_command: cat mxnet_opperf_full_cases.txt
+  dev:
+    supported: true
+    enabled: false
+    test_list_command: cat mxnet_opperf_dev_cases.txt
+  stat:
+    enabled: true
+  record:
+    enabled: true
+    event: cpu-clock
+    freq: 99
+    call_graph: none
+    keep_raw: true
+steps:
+  install_deps:
+    timeout_seconds: 3900
+    idle_timeout_seconds: 900
+    commands:
+      - git config --global --add safe.directory /workspace/source
+      - |
+        # Aux files may be uploaded from a Windows checkout. Normalize them
+        # before any Bash or Python entry point is executed in later stages.
+        find /workspace/aux -type f \( -name '*.sh' -o -name '*.py' -o -name '*.txt' -o -name '*.yaml' \) \
+          -exec sed -i 's/\r$//' {} +
+        missing=""
+        for tool in cmake ninja "$CC" "$CXX" gfortran python3 perf; do
+          command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+        done
+        readelf --version >/dev/null 2>&1 || missing="$missing readelf-runtime"
+        LD_LIBRARY_PATH="/usr/lib:/usr/lib64:/lib64/lp64d:/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+          objdump --version >/dev/null 2>&1 || missing="$missing objdump-runtime"
+        python3 -c 'import requests' >/dev/null 2>&1 || missing="$missing python-requests"
+        rpm -q lapack-devel >/dev/null 2>&1 || missing="$missing lapack-devel"
+        if [ -n "$missing" ]; then
+          ARCH=$(uname -m)
+          case "$ARCH" in
+            riscv64) RP="riscv64/rva20/riscv64" ;;
+            aarch64) RP="aarch64" ;;
+            *) echo "ERROR: native riscv64 or aarch64 required, got $ARCH"; exit 1 ;;
+          esac
+          DNF_CACHE="/workspace/.dnf-cache"
+          mkdir -p "$DNF_CACHE"
+          packages=(
+            cmake ninja-build gcc-gfortran git make perf python3 python3-devel python3-pip
+            python3-numpy python3-scipy python3-pytest python3-requests openblas-devel
+            lapack-devel binutils elfutils-debuginfod-client
+          )
+          install_ok=0
+          for REPO_ROOT in \
+            "https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3" \
+            "https://repo.openeuler.openatom.cn/openEuler-24.03-LTS-SP3"
+          do
+            echo "Installing missing dependencies ($missing) from $REPO_ROOT"
+            if timeout -k 60s 1800 dnf install -y --refresh --nogpgcheck \
+              --repofrompath=mx-os,"$REPO_ROOT/OS/$RP" \
+              --repofrompath=mx-everything,"$REPO_ROOT/everything/$RP" \
+              --repofrompath=mx-update,"$REPO_ROOT/update/$RP" \
+              --disablerepo="*" --enablerepo=mx-os --enablerepo=mx-everything --enablerepo=mx-update \
+              --setopt=cachedir=/workspace/.dnf-cache --setopt=keepcache=True --setopt=minrate=1 \
+              --setopt=timeout=300 --setopt=retries=2 --setopt=install_weak_deps=False \
+              "${packages[@]}"
+            then
+              install_ok=1
+              break
+            else
+              repo_rc=$?
+              echo "WARNING: dependency install from $REPO_ROOT failed with exit code $repo_rc; cached RPMs are preserved"
+            fi
+          done
+          [ "$install_ok" = 1 ] || { echo "ERROR: dependency install failed from all configured mirrors"; exit 1; }
+        fi
+        for tool in cmake ninja "$CC" "$CXX" gfortran python3 perf; do
+          command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: $tool missing"; exit 1; }
+        done
+        readelf --version >/dev/null 2>&1 || { echo "ERROR: readelf cannot start; elfutils-debuginfod-client is required"; exit 1; }
+        objdump_path=$(command -v objdump)
+        runtime_probe_path="/usr/lib:/usr/lib64:/lib64/lp64d:/lib64"
+        probe_ldd=$(LD_LIBRARY_PATH="$runtime_probe_path${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$objdump_path" 2>&1 || true)
+        annotate_runtime_lib_dir="/workspace/results/.annotate-runtime-lib"
+        mkdir -p "$annotate_runtime_lib_dir"
+        plain_ldd=$(ldd "$objdump_path" 2>&1 || true)
+        missing_sonames=$(printf '%s\n' "$plain_ldd" | awk '$2 == "=>" && $3 == "not" && $4 == "found" {print $1}')
+        required_sonames=$(printf '%s\n%s\n' "$missing_sonames" "libdebuginfod.so.1" | awk 'NF && !seen[$0]++')
+        while IFS= read -r soname; do
+          [ -n "$soname" ] || continue
+          library_path=$(printf '%s\n' "$probe_ldd" | awk -v name="$soname" '$1 == name && $2 == "=>" {print $3; exit}')
+          if [ -z "$library_path" ] || [ ! -f "$library_path" ]; then
+            if printf '%s\n' "$plain_ldd" | grep -q "^${soname}[[:space:]]*=>[[:space:]]*not found"; then
+              echo "ERROR: objdump requires $soname but it could not be resolved"
+              exit 1
+            fi
+            continue
+          fi
+          cp -L "$library_path" "$annotate_runtime_lib_dir/$soname"
+        done <<< "$required_sonames"
+        for library_path in \
+          /usr/lib/libopcodes-*.so \
+          /usr/lib/libbfd-*.so \
+          /usr/lib/libsframe.so.*
+        do
+          [ -f "$library_path" ] || continue
+          cp -L "$library_path" "$annotate_runtime_lib_dir/$(basename "$library_path")"
+        done
+        chmod 0755 "$annotate_runtime_lib_dir"
+        find "$annotate_runtime_lib_dir" -maxdepth 1 -type f -exec chmod 0644 {} +
+        LD_LIBRARY_PATH="$annotate_runtime_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+          objdump --version >/dev/null 2>&1 || {
+            echo "ERROR: staged annotate runtime libraries do not make objdump runnable"
+            exit 1
+          }
+        [ -f "$annotate_runtime_lib_dir/libdebuginfod.so.1" ] && \
+          echo "Staged libdebuginfod.so.1 for the one-shot annotate container."
+        python3 -c 'import requests' >/dev/null 2>&1 || { echo "ERROR: Python requests is required by MXNet Gluon"; exit 1; }
+        case "$(uname -m)" in riscv64|aarch64) ;; *) echo "ERROR: native riscv64 or aarch64 required"; exit 1 ;; esac
+        [ "$("$CC" -dumpversion | cut -d. -f1)" -ge 15 ] || { echo "ERROR: gcc >= 15 required"; exit 1; }
+  build:
+    script: build_mxnet.sh
+    workdir: /workspace
+    timeout_seconds: 21600
+    idle_timeout_seconds: 3600
+  test:
+    test_kind: performance
+    script: profile_mxnet_opperf.sh
+    workdir: /workspace
+    timeout_seconds: 43200
+    idle_timeout_seconds: 900
+artifacts:
+  paths:
+    - "*_results.csv"
+    - "perf_record_summary.csv"
+    - "perf_record_no_children.txt"
+    - "perf_record_raw.tar.gz"
+    - "perf_record/*/metadata.txt"
+    - "perf_record/*/perf.data"
+    - "perf_record/*/perf_report.txt"
+    - "perf_record/*/perf_report_no_children.txt"
+    - "perf_record/*/perf_script.txt"
+    - "perf_record/*/test_output.txt"
+    - "perf_record/*/dso-coverage.json"
+    - "perf_record/*/dso-archive.log"
+    - "perf_record/*/dso-manifest.tsv"
+    - "perf_dso_root/manifest.tsv"
+    - "perf_dso_root/*"
+    - "perf_stat_txt/*/*"
+    - "mxnet_outputs/*.json"
+    - "mxnet_outputs/*.log"
+    - "test_list.txt"
+    - "progress.txt"
+    - "mxnet-build-config.txt"
+    - "mxnet-readelf-*.txt"
+    - "mxnet-ldd.txt"
+    - "mxnet-import-smoke.txt"
+    - ".annotate-runtime-lib/*"
+    - "*.log"

@@ -1,0 +1,257 @@
+name: 5-ffmpeg-codec-benchmark
+mode: simple
+workspace: /workspace/ffmpeg
+repository:
+  url: https://github.com/FFmpeg/FFmpeg.git
+  branch: master
+checkout:
+  submodules: false
+runtime:
+  docker_images:
+    riscv64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-full-base-riscv64-20260813-145858
+    arm64: ccr.ccs.tencentyun.com/xlawy/openeuler:24.03-lts-gcc15-full-base-arm64-20260813-153839
+  cpus: 64
+  memory: 64g
+  privileged: true
+  perf_enabled: true
+environment:
+  CC: gcc
+  CXX: g++
+  CFLAGS: "-O2 -g -fno-omit-frame-pointer"
+  ARCH_CFLAGS: ""
+  LDFLAGS: "-Wl,--build-id"
+  FFMPEG_BUILD_JOBS: "16"
+  # Upstream .forgejo/workflows/test.yml configures the native FATE job with
+  # --enable-gpl --enable-nonfree --enable-memory-poisoning --assert-level=2.
+  # The two correctness options are deliberately dropped here: memory poisoning
+  # and assert-level=2 exist to make FATE fail loudly, and both distort the
+  # numbers this recipe measures.  They stay in the functional recipe, which is
+  # the one that mirrors the upstream CI job.
+  FFMPEG_CONFIGURE_EXTRA: "--enable-gpl --disable-doc --disable-stripping"
+  FFMPEG_ARCH_CONFIGURE: ""
+  FFMPEG_BENCH_SUITE: media
+  # Decoder thread count, matching upstream FATE's THREADS default of 1
+  # (tests/Makefile).  Encoding always runs single threaded, the same way
+  # tests/fate-run.sh pins ENC_OPTS="-threads 1": an encoder's slice
+  # partitioning, output and workload all change with the thread count.
+  # Not exposed as a UI option — changing it changes what is being compared.
+  FFMPEG_THREADS: "1"
+  FFMPEG_CPUFLAGS: ""
+  FFMPEG_RAW_SIZE: 1280x720
+  FFMPEG_RAW_FRAMES: "120"
+  FFMPEG_SAMPLE_BASE_URL: https://fate-suite.ffmpeg.org
+  # Fixed PRNG seed so checkasm generates the same test data on every host.
+  # The per-function bench budget is part of each checkasm case line.
+  FFMPEG_CHECKASM_SEED: "1"
+build_options:
+  summary: >-
+    Build upstream FFmpeg master on native RISC-V or ARM hardware and run fixed-work media cases
+    through the official "ffmpeg -benchmark" path over FATE suite bitstreams, plus the upstream
+    checkasm --bench microbenchmarks.  FFmpeg upstream CI (.forgejo/workflows/test.yml) has no
+    performance job, so the workloads are built from upstream tooling and upstream test media.
+  fields:
+    - key: common_cflags
+      label: CFLAGS
+      env: CFLAGS
+      default: "-O2 -g -fno-omit-frame-pointer"
+      description: Base C flags passed to FFmpeg configure as --extra-cflags; debug info and frame pointers are kept for perf annotate.
+      options:
+        - label: O2 + debug
+          value: "-O2 -g -fno-omit-frame-pointer"
+          description: Default optimized build with symbols for profiling.
+        - label: O3 + debug
+          value: "-O3 -g -fno-omit-frame-pointer"
+          description: More aggressive optimization for comparison.
+        - label: O0 + debug
+          value: "-O0 -g -fno-omit-frame-pointer"
+          description: Functional debugging baseline.
+    - key: riscv64_cflags
+      label: RISC-V CFLAGS
+      env: ARCH_CFLAGS
+      default: "-march=rv64gcv -mabi=lp64d"
+      applies_to: ["riscv64"]
+      description: >-
+        Compiler code generation for the C parts of FFmpeg.  FFmpeg's own RVV assembly is gated by
+        configure (--disable-rvv) and by runtime hwprobe dispatch, not by -march, so this flag alone
+        does not turn RVV kernels on or off.
+      options:
+        - label: RVV
+          value: "-march=rv64gcv -mabi=lp64d"
+        - label: Scalar
+          value: "-march=rv64gc -mabi=lp64d"
+        - label: No arch flags
+          value: ""
+    - key: arm64_cflags
+      label: ARM CFLAGS
+      env: ARCH_CFLAGS
+      default: "-mcpu=native"
+      applies_to: ["arm64"]
+      description: Native CPU tuning for the ARM benchmark host; the recipe runs on real hardware, never under QEMU.
+      options:
+        - label: Native
+          value: "-mcpu=native"
+        - label: Generic ARMv8
+          value: "-march=armv8-a"
+        - label: No arch flags
+          value: ""
+    - key: riscv64_asm_mode
+      label: RISC-V assembly path
+      env: FFMPEG_ARCH_CONFIGURE
+      default: ""
+      applies_to: ["riscv64"]
+      description: Upstream build switches for FFmpeg's hand-written optimizations; the default keeps RVV and scalar assembly enabled.
+      options:
+        - label: RVV + assembly (upstream default)
+          value: ""
+        - label: Disable RVV only
+          value: "--disable-rvv"
+        - label: Disable all assembly
+          value: "--disable-asm"
+    - key: arm64_asm_mode
+      label: ARM assembly path
+      env: FFMPEG_ARCH_CONFIGURE
+      default: ""
+      applies_to: ["arm64"]
+      description: Upstream build switches for FFmpeg's hand-written optimizations; the default keeps NEON and scalar assembly enabled.
+      options:
+        - label: NEON + assembly (upstream default)
+          value: ""
+        - label: Disable NEON only
+          value: "--disable-neon"
+        - label: Disable all assembly
+          value: "--disable-asm"
+    - key: ffmpeg_bench_suite
+      label: Benchmark suite
+      env: FFMPEG_BENCH_SUITE
+      default: media
+      description: >-
+        media = fixed-frame ffmpeg -benchmark cases (fixed workload, duration_time is comparable across
+        architectures).  checkasm = upstream checkasm --bench per DSP module (reports cycles per call;
+        its wall time is a measurement budget, not a workload, so duration_time must not be compared).
+      options:
+        - label: Media cases
+          value: media
+        - label: checkasm microbenchmarks
+          value: checkasm
+        - label: Media + checkasm
+          value: all
+    - key: ffmpeg_cpuflags
+      label: Runtime CPU flags
+      env: FFMPEG_CPUFLAGS
+      default: ""
+      description: >-
+        Passed to the official "ffmpeg -cpuflags" testing option.  Empty keeps upstream runtime
+        dispatch; "0" forces the C reference paths so an RVV/NEON run can be compared with scalar code
+        without rebuilding.
+      options:
+        - label: Runtime dispatch (upstream default)
+          value: ""
+        - label: Force C reference paths
+          value: "0"
+    - key: ffmpeg_build_jobs
+      label: Build jobs
+      env: FFMPEG_BUILD_JOBS
+      default: "16"
+      options:
+        - label: 16 jobs
+          value: "16"
+        - label: 8 jobs
+          value: "8"
+        - label: 32 jobs
+          value: "32"
+aux_files:
+  - 5-ffmpeg/scripts/build_ffmpeg.sh
+  - 5-ffmpeg/scripts/ffmpeg_case_cmd.sh
+  - 5-ffmpeg/scripts/ffmpeg_case_list.sh
+  - 5-ffmpeg/scripts/profile_ffmpeg_bench.sh
+  - 5-ffmpeg/scripts/ffmpeg_bench_tocsv.py
+  - 5-ffmpeg/scripts/count_perf_record.py
+  - 5-ffmpeg/ffmpeg_media_cases.txt
+  - 5-ffmpeg/ffmpeg_media_dev_cases.txt
+  - 5-ffmpeg/ffmpeg_checkasm_cases.txt
+  - 5-ffmpeg/ffmpeg_checkasm_dev_cases.txt
+  - common/scripts/perf_stat_txt.py
+  - common/scripts/perf_record_common.sh
+profiling:
+  enabled: true
+  case_timeout_seconds: 900
+  test_list_command: bash ffmpeg_case_list.sh
+  # Custom-case selection filters the generator's output by case label (first
+  # '|' field), so each produced case directory name is identical to a full run.
+  # The catalog covers the default 'media' suite; the generator emits only the
+  # active FFMPEG_BENCH_SUITE, so custom selection is offered only for that.
+  selection:
+    mode: line-filter
+    key_field: pipe1
+    catalog: ffmpeg_perf_catalog.txt
+    workload_env: FFMPEG_BENCH_SUITE
+    workload_default: media
+  dev:
+    supported: true
+    enabled: false
+    test_list_command: bash ffmpeg_case_list.sh dev
+  stat:
+    enabled: true
+    repetitions: 1
+  record:
+    enabled: true
+    event: cpu-clock
+    freq: 99
+    call_graph: fp
+    keep_raw: true
+steps:
+  install_deps:
+    timeout_seconds: 1800
+    idle_timeout_seconds: 300
+    commands:
+      - |
+        ARCH=$(uname -m)
+        case "$ARCH" in riscv64) RP="riscv64/rva20/riscv64";; aarch64) RP="aarch64";; x86_64) RP="x86_64";; esac
+        HW="https://repo.huaweicloud.com/openeuler/openEuler-24.03-LTS-SP3"
+        timeout -k 60s 1800 dnf install -y --nogpgcheck \
+            --repofrompath=hw-os,"$HW/OS/$RP" --repofrompath=hw-everything,"$HW/everything/$RP" --repofrompath=hw-update,"$HW/update/$RP" \
+            --disablerepo="*" --enablerepo=hw-os --enablerepo=hw-everything --enablerepo=hw-update \
+            --setopt=timeout=120 --setopt=retries=5 --setopt=install_weak_deps=False \
+            make git perf binutils elfutils-debuginfod-client pkgconf-pkg-config python3 perl diffutils findutils gawk grep sed \
+            curl tar gzip xz zstd which zlib-devel bzip2-devel xz-devel
+      - command -v gcc && command -v g++ && command -v make && command -v git && command -v python3 && command -v perf && command -v curl && readelf --version >/dev/null && objdump --version >/dev/null
+      - mkdir -p /workspace/build /workspace/install /workspace/results /workspace/media
+  build:
+    timeout_seconds: 10800
+    idle_timeout_seconds: 900
+    script: build_ffmpeg.sh
+    workdir: /workspace/build
+  test:
+    test_kind: performance
+    timeout_seconds: 14400
+    idle_timeout_seconds: 300
+    script: profile_ffmpeg_bench.sh
+    workdir: /workspace/build
+artifacts:
+  paths:
+    - "5-ffmpeg-codec-benchmark_results.csv"
+    - "perf_record_summary.csv"
+    - "perf_record_no_children.txt"
+    - "perf_record/*/metadata.txt"
+    - "perf_record/*/perf.data"
+    - "perf_record/*/perf_report.txt"
+    - "perf_record/*/perf_report_no_children.txt"
+    - "perf_record/*/test_output.txt"
+    - "perf_record/*/checkasm_bench.csv"
+    - "perf_record/*/case_summary.txt"
+    - "perf_stat_txt/*/*"
+    - "ffmpeg_outputs/*.log"
+    - "ffmpeg_outputs/*.txt"
+    - "ffmpeg_outputs/*.csv"
+    - "ffmpeg_outputs/*.summary"
+    - "test_list.txt"
+    - "ffmpeg-case-list-raw.txt"
+    - "ffmpeg-skipped-cases.txt"
+    - "ffmpeg-checkasm-tests.txt"
+    - "progress.txt"
+    - "ffmpeg-build-config.log"
+    - "ffmpeg-media-prep.log"
+    - "ffmpeg-case-status.txt"
+    - "*.txt"
+    - "*.csv"
+    - "*.log"

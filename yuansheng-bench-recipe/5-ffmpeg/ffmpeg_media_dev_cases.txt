@@ -1,0 +1,5 @@
+# Short media list for dev mode: one decoder, one swscale path, one filter.
+# Same fixed-work rules and same case names as ffmpeg_media_cases.txt.
+h264_decode_1080p|sample|h264/thezerotheorem-cut.mp4|300|
+swscale_yuv420p_to_rgb24|raw|-|120|-pix_fmt rgb24
+filter_bwdif_deinterlace|raw|-|120|-vf bwdif=mode=send_frame:parity=tff

@@ -1,0 +1,4 @@
+# OpenCV perf test modules for quick dev/verification run.
+
+core
+imgproc

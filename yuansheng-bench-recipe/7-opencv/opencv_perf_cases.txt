@@ -1,0 +1,13 @@
+# OpenCV perf test modules for full benchmark run.
+# One module per line. Each module maps to opencv_perf_<module> binary.
+# Modules not built (not in BUILD_LIST) are silently skipped.
+
+core
+imgproc
+dnn
+features2d
+imgcodecs
+video
+photo
+calib3d
+objdetect

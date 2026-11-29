@@ -1,0 +1,15 @@
+# Fixed upstream CPU non-operator smoke nodes.
+tests/python/unittest/test_engine.py::test_bulk
+tests/python/unittest/test_engine.py::test_engine_openmp_after_fork
+tests/python/unittest/test_ndarray.py::test_ndarray_elementwise
+tests/python/unittest/test_ndarray.py::test_ndarray_reshape
+tests/python/unittest/test_ndarray.py::test_ndarray_saveload
+tests/python/unittest/test_ndarray.py::test_ndarray_slice
+tests/python/unittest/test_symbol.py::test_symbol_compose
+tests/python/unittest/test_symbol.py::test_symbol_saveload
+tests/python/unittest/test_symbol.py::test_symbol_infer_shape
+tests/python/unittest/test_autograd.py::test_training
+tests/python/unittest/test_autograd.py::test_gradient
+tests/python/unittest/test_gluon.py::test_parameter
+tests/python/unittest/test_gluon.py::test_save_load
+tests/python/unittest/test_metric.py::test_metrics

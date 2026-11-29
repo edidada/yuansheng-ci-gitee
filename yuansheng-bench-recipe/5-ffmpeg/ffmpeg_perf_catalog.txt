@@ -1,0 +1,18 @@
+# FFmpeg selectable perf cases (display catalog for custom-case selection).
+# Covers the default FFMPEG_BENCH_SUITE=media workload. Keys match the label
+# (first '|' field) produced by ffmpeg_case_list.sh, so a subset run filters
+# that generator's output and each produced case directory name stays identical
+# to a full run. Custom selection is only offered when FFMPEG_BENCH_SUITE=media
+# (the checkasm suite is run in full via the build option).
+h264_decode_1080p
+h264_decode_cabac_conformance
+hevc_decode_main
+vp9_decode
+vp8_decode
+aac_decode_sbr_ps
+swscale_yuv420p_to_rgb24
+swscale_bicubic_downscale
+filter_bwdif_deinterlace
+filter_gblur
+mpeg4_encode
+ffv1_encode

@@ -1,0 +1,4 @@
+# Short fixed subset for recipe development.
+elementwise-add
+gemm-dot
+convolution2d

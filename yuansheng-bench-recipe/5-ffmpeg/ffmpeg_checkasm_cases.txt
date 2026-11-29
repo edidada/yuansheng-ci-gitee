@@ -1,0 +1,27 @@
+# Upstream checkasm microbenchmarks.
+#
+# Format: <case>|checkasm|<module>|<bench duration us per function>|<extra args>
+#
+# <module> is exactly the upstream test name, i.e. the same value the upstream
+# FATE job runs for correctness as "fate-checkasm-<module>"
+# (tests/fate/checkasm.mak -> tests/checkasm/checkasm --test=<module>).
+# This recipe adds --bench, which upstream FATE never enables.
+#
+# WARNING: checkasm's bench phase spends a fixed measurement budget per function
+# (--duration, default 1000us), so the wall clock of a checkasm case is a
+# measurement window, not a workload.  Compare the checkasm_*_cycles metrics
+# across architectures, not duration_time.  Use the media suite for
+# duration_time comparisons.
+
+checkasm_h264dsp|checkasm|h264dsp|1000|
+checkasm_h264chroma|checkasm|h264chroma|1000|
+checkasm_h264qpel|checkasm|h264qpel|1000|
+checkasm_hevc_pel|checkasm|hevc_pel|1000|
+checkasm_hevc_sao|checkasm|hevc_sao|1000|
+checkasm_vp9dsp|checkasm|vp9dsp|1000|
+checkasm_sw_scale|checkasm|sw_scale|1000|
+checkasm_sw_rgb|checkasm|sw_rgb|1000|
+checkasm_float_dsp|checkasm|float_dsp|1000|
+checkasm_fixed_dsp|checkasm|fixed_dsp|1000|
+checkasm_sbrdsp|checkasm|sbrdsp|1000|
+checkasm_vf_blend|checkasm|vf_blend|1000|
